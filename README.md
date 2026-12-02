@@ -16,7 +16,7 @@ Listas compartidas sin login. Creas una lista, compartes el enlace (`/l/<código
 
 ```bash
 npm install
-cp .env.example .env        # rellena VITE_PB_URL y, para el setup, las credenciales de superuser
+cp .env.example .env        # rellena PB_URL y, para el setup, las credenciales de superuser
 node --env-file=.env scripts/setup-pocketbase.mjs   # crea las colecciones (idempotente)
 npm run dev
 ```
@@ -31,7 +31,8 @@ npm run dev
 ## Despliegue en Vercel
 
 1. Sube la carpeta a un repo de GitHub e impórtalo en Vercel (detecta Vite automáticamente), o `npx vercel` desde la carpeta.
-2. En *Settings → Environment Variables* añade `VITE_PB_URL` con la URL pública (https) de PocketBase.
+2. En *Settings → Environment Variables* añade `PB_URL` con la URL pública (**https**) de PocketBase (opcional: `PB_LISTS_COLLECTION`, `PB_ITEMS_COLLECTION`). Tras cambiarlas, vuelve a desplegar: se inyectan en el build.
+   `vite.config.js` expone al navegador solo esas tres variables, así que `PB_ADMIN_*` nunca acaba en el bundle.
 3. `vercel.json` ya reescribe todas las rutas a `index.html` para que `/l/<id>` funcione al recargar.
 
 Las credenciales de superuser **solo** se usan en el script local; no las pongas en Vercel.

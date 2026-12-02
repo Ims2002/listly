@@ -1,8 +1,10 @@
 import PocketBase from 'pocketbase';
 
-export const PB_URL = import.meta.env.VITE_PB_URL || '';
-export const LISTS = import.meta.env.VITE_PB_LISTS_COLLECTION || 'listly_lists';
-export const ITEMS = import.meta.env.VITE_PB_ITEMS_COLLECTION || 'listly_items';
+/* global __PB_URL__, __PB_LISTS_COLLECTION__, __PB_ITEMS_COLLECTION__ */
+// Valores inyectados en build por vite.config.js (variables PB_* de Vercel o .env)
+export const PB_URL = __PB_URL__.replace(/\/+$/, '');
+export const LISTS = __PB_LISTS_COLLECTION__ || 'listly_lists';
+export const ITEMS = __PB_ITEMS_COLLECTION__ || 'listly_items';
 
 export const pb = new PocketBase(PB_URL || 'http://127.0.0.1:8090');
 // Varias peticiones iguales en paralelo (p. ej. StrictMode) no deben cancelarse entre sí.
@@ -37,8 +39,14 @@ export function itemsOptions(listId) {
   };
 }
 
+/** Página en https pidiendo a una API en http → el navegador lo bloquea. */
+export function isMixedContent() {
+  return window.location.protocol === 'https:' && PB_URL.startsWith('http://');
+}
+
 export function friendlyError(err) {
-  if (!PB_URL) return 'Falta configurar VITE_PB_URL.';
+  if (!PB_URL) return 'Falta configurar PB_URL.';
+  if (isMixedContent()) return 'La app va por HTTPS y PocketBase por HTTP: el navegador bloquea la conexión.';
   if (err?.status === 404) return 'Esta lista no existe o se ha borrado.';
   if (err?.status === 0 || err?.isAbort) return 'No se puede conectar con el servidor.';
   if (err?.status === 400) return 'Datos no válidos.';

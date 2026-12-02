@@ -9,8 +9,8 @@ import PocketBase from 'pocketbase';
 const url = process.env.PB_URL || process.env.VITE_PB_URL;
 const email = process.env.PB_ADMIN_EMAIL;
 const password = process.env.PB_ADMIN_PASSWORD;
-const LISTS = process.env.VITE_PB_LISTS_COLLECTION || 'listly_lists';
-const ITEMS = process.env.VITE_PB_ITEMS_COLLECTION || 'listly_items';
+const LISTS = process.env.PB_LISTS_COLLECTION || process.env.VITE_PB_LISTS_COLLECTION || 'listly_lists';
+const ITEMS = process.env.PB_ITEMS_COLLECTION || process.env.VITE_PB_ITEMS_COLLECTION || 'listly_items';
 
 if (!url || !email || !password) {
   console.error('Faltan PB_URL, PB_ADMIN_EMAIL o PB_ADMIN_PASSWORD.');
