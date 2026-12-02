@@ -19,8 +19,20 @@ function save(list) {
   }
 }
 
-export function rememberList({ id, title }) {
-  const rest = getRecent().filter((l) => l.id !== id);
+/** Guarda/actualiza una lista. Con keepOrder solo refresca el título sin moverla arriba. */
+export function rememberList({ id, title, keepOrder = false }) {
+  const all = getRecent();
+  if (keepOrder) {
+    const i = all.findIndex((l) => l.id === id);
+    if (i !== -1) {
+      if (all[i].title !== title) {
+        all[i] = { ...all[i], title };
+        save(all);
+      }
+      return;
+    }
+  }
+  const rest = all.filter((l) => l.id !== id);
   save([{ id, title, visitedAt: Date.now() }, ...rest]);
 }
 

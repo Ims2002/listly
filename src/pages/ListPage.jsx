@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { pb, LISTS, ITEMS, isListId, itemsOptions, friendlyError } from '../lib/pb.js';
 import { rememberList, forgetList } from '../lib/recent.js';
 import { navigate, shareUrl } from '../lib/router.js';
+import { withTransition, useAnimatedNumber } from '../lib/motion.js';
+import { IconBack, IconShare, IconPlus, IconCheck, IconClose } from '../components/Icons.jsx';
 
 function upsert(items, rec) {
   const i = items.findIndex((x) => x.id === rec.id);
@@ -20,6 +22,8 @@ export default function ListPage({ id }) {
   const [draft, setDraft] = useState('');
   const [title, setTitle] = useState('');
   const addRef = useRef(null);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
 
   // Carga inicial + tiempo real
   useEffect(() => {
@@ -56,9 +60,17 @@ export default function ListPage({ id }) {
             '*',
             (e) => {
               if (e.record.list !== id) return;
-              setItems((prev) =>
-                e.action === 'delete' ? prev.filter((x) => x.id !== e.record.id) : upsert(prev, e.record)
-              );
+              const prev = itemsRef.current.find((x) => x.id === e.record.id);
+              const apply = () =>
+                setItems((cur) =>
+                  e.action === 'delete' ? cur.filter((x) => x.id !== e.record.id) : upsert(cur, e.record)
+                );
+              // Solo animamos cambios que mueven filas (no el eco de nuestros propios cambios)
+              const moves =
+                (e.action === 'create' && !prev) ||
+                (e.action === 'delete' && prev) ||
+                (e.action === 'update' && prev && prev.done !== e.record.done);
+              moves ? withTransition(apply) : apply();
             },
             itemsOptions(id)
           )
@@ -94,11 +106,16 @@ export default function ListPage({ id }) {
     return { pending: sorted.filter((i) => !i.done), done: sorted.filter((i) => i.done) };
   }, [items]);
 
+  const total = items.length;
+  const pct = total ? (done.length / total) * 100 : 0;
+  const shownPct = useAnimatedNumber(pct);
+  const complete = total > 0 && done.length === total;
+
   async function run(fn, rollback) {
     try {
       await fn();
     } catch (err) {
-      rollback?.();
+      rollback && withTransition(rollback);
       setToast(friendlyError(err));
     }
   }
@@ -111,13 +128,14 @@ export default function ListPage({ id }) {
     addRef.current?.focus();
     await run(async () => {
       const rec = await pb.collection(ITEMS).create({ list: id, text, done: false });
-      setItems((prev) => upsert(prev, rec));
+      withTransition(() => setItems((prev) => upsert(prev, rec)));
     }, () => setDraft(text));
   }
 
   function toggle(item) {
     const next = !item.done;
-    setItems((prev) => upsert(prev, { id: item.id, done: next }));
+    navigator.vibrate?.(8);
+    withTransition(() => setItems((prev) => upsert(prev, { id: item.id, done: next })));
     run(
       () => pb.collection(ITEMS).update(item.id, { done: next }),
       () => setItems((prev) => upsert(prev, { id: item.id, done: item.done }))
@@ -135,7 +153,7 @@ export default function ListPage({ id }) {
   }
 
   function remove(item) {
-    setItems((prev) => prev.filter((x) => x.id !== item.id));
+    withTransition(() => setItems((prev) => prev.filter((x) => x.id !== item.id)));
     run(
       () => pb.collection(ITEMS).delete(item.id),
       () => setItems((prev) => upsert(prev, item))
@@ -144,7 +162,7 @@ export default function ListPage({ id }) {
 
   function clearDone() {
     const toDelete = done;
-    setItems((prev) => prev.filter((x) => !x.done));
+    withTransition(() => setItems((prev) => prev.filter((x) => !x.done)));
     run(
       () => Promise.all(toDelete.map((i) => pb.collection(ITEMS).delete(i.id))),
       () => setItems((prev) => toDelete.reduce(upsert, prev))
@@ -185,6 +203,15 @@ export default function ListPage({ id }) {
     }
   }
 
+  async function copyCode() {
+    try {
+      await navigator.clipboard.writeText(id);
+      setToast('Código copiado');
+    } catch {
+      /* sin portapapeles */
+    }
+  }
+
   async function deleteList() {
     if (!window.confirm(`¿Borrar "${list.title}" para todo el mundo? No se puede deshacer.`)) return;
     try {
@@ -196,31 +223,63 @@ export default function ListPage({ id }) {
     }
   }
 
-  if (status === 'loading') return <p className="muted center">Cargando lista…</p>;
+  const back = (
+    <button className="icon-btn round" onClick={() => navigate('/')} aria-label="Volver a mis listas">
+      <IconBack />
+    </button>
+  );
 
-  if (status === 'gone') {
+  if (status === 'loading') {
     return (
-      <div className="card center stack">
-        <h2>Esta lista no existe</h2>
-        <p className="muted">Puede que el enlace esté mal copiado o que alguien la haya borrado.</p>
-        <button className="btn primary" onClick={() => navigate('/')}>Volver al inicio</button>
+      <div className="page">
+        <header className="bar">{back}</header>
+        <div className="skeleton">
+          <span className="sk sk-title" />
+          <span className="sk sk-num" />
+          <span className="sk sk-row" />
+          <span className="sk sk-row" />
+          <span className="sk sk-row" />
+        </div>
       </div>
     );
   }
 
-  if (status === 'error') {
+  if (status === 'gone' || status === 'error') {
     return (
-      <div className="card center stack">
-        <h2>No se ha podido cargar</h2>
-        <p className="error">{error}</p>
-        <button className="btn" onClick={() => window.location.reload()}>Reintentar</button>
+      <div className="page">
+        <header className="bar">{back}</header>
+        <section className="hero">
+          <p className="eyebrow">{status === 'gone' ? 'Enlace no válido' : 'Sin conexión'}</p>
+          <h1 className="headline">
+            {status === 'gone' ? 'Esta lista no existe' : 'No se ha podido cargar'}
+          </h1>
+          <p className="sub">
+            {status === 'gone'
+              ? 'Puede que el enlace esté mal copiado o que alguien la haya borrado.'
+              : error}
+          </p>
+        </section>
+        <div className="dock">
+          {status === 'gone' ? (
+            <button className="pill primary lg" onClick={() => navigate('/')}>Ir a mis listas</button>
+          ) : (
+            <button className="pill primary lg" onClick={() => window.location.reload()}>Reintentar</button>
+          )}
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="stack">
-      <div className="list-head">
+    <div className="page has-composer">
+      <header className="bar">
+        {back}
+        <button className="pill ghost" onClick={share}>
+          <IconShare width={18} height={18} /> Compartir
+        </button>
+      </header>
+
+      <section className="hero">
         <input
           id="list-title"
           className="title-input"
@@ -231,44 +290,48 @@ export default function ListPage({ id }) {
           onBlur={saveTitle}
           onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
         />
-        <div className="head-actions">
-          <button className="btn primary" onClick={share}>Compartir</button>
+        <div className="progress-figure">
+          <span className={`display tabular ${complete ? 'positive' : ''}`}>
+            {Math.round(shownPct)}
+            <span className="unit">%</span>
+          </span>
+          <span className="sub">
+            {total === 0
+              ? 'Lista vacía'
+              : complete
+                ? '¡Todo hecho!'
+                : `${done.length} de ${total} hechos · ${pending.length} pendiente${pending.length === 1 ? '' : 's'}`}
+          </span>
         </div>
-      </div>
-      <p className="muted small">
-        {pending.length} pendiente{pending.length === 1 ? '' : 's'}
-        {done.length > 0 && ` · ${done.length} hecho${done.length === 1 ? '' : 's'}`}
-        <span className="live" title="Los cambios de otras personas aparecen al momento">● en directo</span>
-      </p>
+        <div className="bar-track" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
+          <span className={`bar-fill ${complete ? 'positive' : ''}`} style={{ transform: `scaleX(${pct / 100})` }} />
+        </div>
+        <p className="live"><span className="live-dot" /> En directo</p>
+      </section>
 
-      <form className="add-row" onSubmit={addItem}>
-        <input
-          ref={addRef}
-          className="input"
-          placeholder="Añadir elemento…"
-          value={draft}
-          maxLength={300}
-          onChange={(e) => setDraft(e.target.value)}
-          autoFocus
-        />
-        <button className="btn primary" disabled={!draft.trim()} aria-label="Añadir">+</button>
-      </form>
+      {total === 0 && (
+        <div className="empty-state">
+          <p>Añade el primer elemento abajo. Todos los que tengan el enlace verán los cambios al momento.</p>
+        </div>
+      )}
 
-      {items.length === 0 && <p className="empty">Lista vacía. Añade el primer elemento arriba.</p>}
-
-      <ul className="items">
-        {pending.map((item) => (
-          <Item key={item.id} item={item} onToggle={toggle} onRename={rename} onRemove={remove} />
-        ))}
-      </ul>
+      {pending.length > 0 && (
+        <ul className="rows items">
+          {pending.map((item) => (
+            <Item key={item.id} item={item} onToggle={toggle} onRename={rename} onRemove={remove} />
+          ))}
+        </ul>
+      )}
 
       {done.length > 0 && (
-        <section>
-          <div className="done-head">
-            <h2 className="section-title">Hechos</h2>
-            <button className="link-btn" onClick={clearDone}>Borrar hechos</button>
+        <section className="done-block">
+          <div className="section-head">
+            <h2>
+              Hechos <span className="count tabular">{done.length}</span>
+            </h2>
+            <button className="text-btn" onClick={clearDone}>Borrar hechos</button>
           </div>
-          <ul className="items done">
+          <ul className="rows items is-done">
             {done.map((item) => (
               <Item key={item.id} item={item} onToggle={toggle} onRename={rename} onRemove={remove} />
             ))}
@@ -276,12 +339,34 @@ export default function ListPage({ id }) {
         </section>
       )}
 
-      <div className="danger-zone">
-        <span className="muted small">Código: <code>{id}</code></span>
-        <button className="link-btn danger" onClick={deleteList}>Borrar lista</button>
-      </div>
+      <footer className="list-footer">
+        <button className="text-btn mono" onClick={copyCode} title="Copiar código">
+          {id}
+        </button>
+        <button className="text-btn danger" onClick={deleteList}>Borrar lista</button>
+      </footer>
 
-      {toast && <div className="toast" role="status">{toast}</div>}
+      <form className="composer" onSubmit={addItem}>
+        <input
+          ref={addRef}
+          className="field"
+          placeholder="Añadir elemento"
+          value={draft}
+          maxLength={300}
+          onChange={(e) => setDraft(e.target.value)}
+          enterKeyHint="done"
+          aria-label="Nuevo elemento"
+        />
+        <button className="fab" disabled={!draft.trim()} aria-label="Añadir">
+          <IconPlus />
+        </button>
+      </form>
+
+      {toast && (
+        <div className="toast" role="status" key={toast}>
+          {toast}
+        </div>
+      )}
     </div>
   );
 }
@@ -300,14 +385,16 @@ function Item({ item, onToggle, onRename, onRemove }) {
   }
 
   return (
-    <li className="item">
+    <li className="row item enter" style={{ viewTransitionName: `item-${item.id}` }}>
       <button
         className={`check ${item.done ? 'on' : ''}`}
         role="checkbox"
         aria-checked={item.done}
-        aria-label={item.done ? 'Marcar como pendiente' : 'Marcar como hecho'}
+        aria-label={item.done ? `Marcar "${item.text}" como pendiente` : `Marcar "${item.text}" como hecho`}
         onClick={() => onToggle(item)}
-      />
+      >
+        <IconCheck width={14} height={14} />
+      </button>
       {editing ? (
         <input
           className="item-edit"
@@ -329,8 +416,8 @@ function Item({ item, onToggle, onRename, onRemove }) {
           {item.text}
         </span>
       )}
-      <button className="icon-btn" aria-label={`Borrar ${item.text}`} onClick={() => onRemove(item)}>
-        ×
+      <button className="icon-btn remove" aria-label={`Borrar ${item.text}`} onClick={() => onRemove(item)}>
+        <IconClose width={18} height={18} />
       </button>
     </li>
   );
