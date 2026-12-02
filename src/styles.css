@@ -343,6 +343,27 @@ code { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-si
 .sheet-form { display: flex; flex-direction: column; gap: 12px; }
 .sheet-form .field { flex: none; }
 
+/* Hoja de compartir */
+.sheet-intro { margin: -6px 0 18px; color: var(--fg-2); font-size: 0.95rem; }
+.copy-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 14px 14px 18px;
+  margin-bottom: 10px;
+  border-radius: 18px;
+  background: var(--fill);
+}
+.copy-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.copy-label { font-size: 0.8rem; font-weight: 600; color: var(--fg-2); }
+.copy-value { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.copy-value.mono { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 1.15rem; letter-spacing: 0.06em; }
+.copy-row .pill { flex: none; height: 38px; padding: 0 14px; font-size: 0.9rem; }
+.copy-row .pill.ghost { background: var(--bg); }
+.copy-row .pill.is-copied { background: var(--positive); color: #fff; animation: pop 0.35s var(--spring); }
+.share-native { margin-top: 8px; }
+.code-btn { display: inline-flex; align-items: center; gap: 6px; }
+
 /* ── Toast ────────────────────────────────────── */
 .toast {
   position: fixed;

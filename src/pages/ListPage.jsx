@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { pb, LISTS, ITEMS, isListId, itemsOptions, friendlyError } from '../lib/pb.js';
 import { rememberList, forgetList } from '../lib/recent.js';
-import { navigate, shareUrl } from '../lib/router.js';
+import { navigate } from '../lib/router.js';
+import { copyText } from '../lib/clipboard.js';
 import { withTransition, useAnimatedNumber } from '../lib/motion.js';
-import { IconBack, IconShare, IconPlus, IconCheck, IconClose } from '../components/Icons.jsx';
+import { IconBack, IconShare, IconPlus, IconCheck, IconClose, IconCopy } from '../components/Icons.jsx';
+import ShareSheet from '../components/ShareSheet.jsx';
 
 function upsert(items, rec) {
   const i = items.findIndex((x) => x.id === rec.id);
@@ -21,6 +23,7 @@ export default function ListPage({ id }) {
   const [toast, setToast] = useState('');
   const [draft, setDraft] = useState('');
   const [title, setTitle] = useState('');
+  const [shareOpen, setShareOpen] = useState(false);
   const addRef = useRef(null);
   const itemsRef = useRef(items);
   itemsRef.current = items;
@@ -185,31 +188,9 @@ export default function ListPage({ id }) {
     );
   }
 
-  async function share() {
-    const url = shareUrl(id);
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: list.title, text: `Lista: ${list.title}`, url });
-        return;
-      }
-    } catch (err) {
-      if (err?.name === 'AbortError') return;
-    }
-    try {
-      await navigator.clipboard.writeText(url);
-      setToast('Enlace copiado');
-    } catch {
-      window.prompt('Copia el enlace:', url);
-    }
-  }
-
   async function copyCode() {
-    try {
-      await navigator.clipboard.writeText(id);
-      setToast('Código copiado');
-    } catch {
-      /* sin portapapeles */
-    }
+    const ok = await copyText(id);
+    setToast(ok ? 'Código copiado' : 'No se ha podido copiar');
   }
 
   async function deleteList() {
@@ -274,7 +255,7 @@ export default function ListPage({ id }) {
     <div className="page has-composer">
       <header className="bar">
         {back}
-        <button className="pill ghost" onClick={share}>
+        <button className="pill ghost" onClick={() => setShareOpen(true)}>
           <IconShare width={18} height={18} /> Compartir
         </button>
       </header>
@@ -340,8 +321,8 @@ export default function ListPage({ id }) {
       )}
 
       <footer className="list-footer">
-        <button className="text-btn mono" onClick={copyCode} title="Copiar código">
-          {id}
+        <button className="text-btn mono code-btn" onClick={copyCode} title="Copiar código">
+          <IconCopy width={15} height={15} /> {id}
         </button>
         <button className="text-btn danger" onClick={deleteList}>Borrar lista</button>
       </footer>
@@ -361,6 +342,14 @@ export default function ListPage({ id }) {
           <IconPlus />
         </button>
       </form>
+
+      <ShareSheet
+        open={shareOpen}
+        onClose={() => setShareOpen(false)}
+        id={id}
+        title={list.title}
+        onToast={setToast}
+      />
 
       {toast && (
         <div className="toast" role="status" key={toast}>
